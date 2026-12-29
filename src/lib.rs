@@ -1,21 +1,27 @@
-use std::{error::Error, path::{Path}, rc::Rc};
+use std::{error::Error, path::Path, rc::Rc};
 
 use boa_engine::{Context, JsError, JsNativeError, Module, Source, builtins::promise::PromiseState, module::SimpleModuleLoader};
 use boa_runtime::{RuntimeExtension, extensions::{Base64Extension, ConsoleExtension, UrlExtension}};
-use ext_php_rs::{builders::ModuleBuilder, exception::{PhpException, PhpResult}, php_function, php_module, wrap_function};
+use ext_php_rs::{builders::ModuleBuilder, exception::{PhpException, PhpResult}, php_function, php_module, wrap_function, zend::{ModuleGlobal, ModuleGlobals}};
 
 fn exec_eval_js(file_path: &String, code_to_eval: &String) -> Result<String, Box<dyn Error>>
 {
-    let root_dir = Path::new("/");
-    let loader = Rc::new(SimpleModuleLoader::new(root_dir)?);
+    let globals = unsafe { GLOBALS.get_mut() };
+    if globals.context.is_none() {
+        let root_dir = Path::new("/");
+        let loader = Rc::new(SimpleModuleLoader::new(root_dir)?);
 
-    let context = &mut Context::builder().module_loader(loader.clone()).build()?;
+        let mut context = Context::builder().module_loader(loader.clone()).build()?;
 
-    (
-        ConsoleExtension::default(),
-        Base64Extension,
-        UrlExtension,
-    ).register(None, context)?;
+        (
+            ConsoleExtension::default(),
+            Base64Extension,
+            UrlExtension,
+        ).register(None, &mut context)?;
+
+        globals.context = Some(context);
+    }
+    let context = globals.context.as_mut().unwrap();
 
     exec_js_file(context, file_path)?;
 
@@ -83,9 +89,23 @@ pub fn php_exec_eval_js(file_path: String, code_to_eval: String) -> PhpResult<St
     };
 }
 
+#[derive(Default)]
+struct ExtensionState {
+    context: Option<Context>,
+}
+
+impl ModuleGlobal for ExtensionState {
+    fn gshutdown(&mut self) {
+        self.context.take();
+    }
+}
+
+static GLOBALS: ModuleGlobals<ExtensionState> = ModuleGlobals::new();
+
 #[php_module]
 pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
     return module
+        .globals(&GLOBALS)
         .name("boa")
         .function(wrap_function!(php_exec_eval_js))
     ;
