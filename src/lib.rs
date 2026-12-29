@@ -1,6 +1,6 @@
 use std::{error::Error, path::Path, rc::Rc};
 
-use boa_engine::{Context, JsError, JsNativeError, Module, Source, builtins::promise::PromiseState, module::SimpleModuleLoader};
+use boa_engine::{Context, JsError, JsNativeError, Module, Source, builtins::promise::PromiseState, module::SimpleModuleLoader, vm::RuntimeLimits};
 use boa_runtime::{RuntimeExtension, extensions::{Base64Extension, ConsoleExtension, UrlExtension}};
 use ext_php_rs::{builders::ModuleBuilder, exception::{PhpException, PhpResult}, php_function, php_module, wrap_function, zend::{ModuleGlobal, ModuleGlobals}};
 
@@ -12,6 +12,10 @@ fn exec_eval_js(file_path: &String, code_to_eval: &String) -> Result<String, Box
         let loader = Rc::new(SimpleModuleLoader::new(root_dir)?);
 
         let mut context = Context::builder().module_loader(loader.clone()).build()?;
+
+        let mut limits = RuntimeLimits::default();
+        limits.set_stack_size_limit(usize::MAX);
+        context.set_runtime_limits(limits);
 
         (
             ConsoleExtension::default(),
