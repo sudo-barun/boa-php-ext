@@ -49,8 +49,27 @@ fn exec_js_file(context: &mut Context, file_path: &String) -> Result<(), Box<dyn
 fn eval_js_code(context: &mut Context, code_to_eval: &String) -> Result<String, Box<dyn Error>>
 {
     let eval_ok = context.eval(Source::from_bytes(&code_to_eval))?;
-    let str_ok = eval_ok.to_string(context)?;
-    return Ok(str_ok.to_std_string_escaped());
+
+    if !eval_ok.is_promise() {
+        return Ok(eval_ok.to_string(context)?.to_std_string_escaped());
+    }
+
+    context.run_jobs()?;
+
+    let promise = eval_ok.as_promise().unwrap();
+    return match promise.state() {
+        PromiseState::Fulfilled(resolved_value) => {
+            Ok(resolved_value.to_string(context)?.to_std_string_escaped())
+        },
+        PromiseState::Rejected(err) => {
+            Err(JsError::from_opaque(err).into())
+        },
+        PromiseState::Pending => {
+            Err(JsNativeError::error()
+                .with_message("Module evaluation did not finish")
+                .into())
+        }
+    };
 }
 
 #[php_function]
