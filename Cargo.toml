@@ -1,0 +1,17 @@
+[package]
+name = "boa-php-ext"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+name = "_boa_php_ext"
+
+[dependencies]
+boa_engine = "0.22.0"
+boa_runtime = { version = "0.22.0", features = ["url"] }
+ext-php-rs = "0.17.4"
+
+[profile.release]
+strip = "debuginfo"
