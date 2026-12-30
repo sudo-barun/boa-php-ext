@@ -1,4 +1,4 @@
-use std::{error::Error, path::Path, rc::Rc};
+use std::{collections::HashSet, error::Error, path::Path, rc::Rc};
 
 use boa_engine::{Context, JsError, JsNativeError, Module, Source, builtins::promise::PromiseState, module::SimpleModuleLoader, vm::RuntimeLimits};
 use boa_runtime::{RuntimeExtension, extensions::{Base64Extension, ConsoleExtension, UrlExtension}};
@@ -26,8 +26,12 @@ fn exec_eval_js(file_path: &String, code_to_eval: &String) -> Result<String, Box
         globals.context = Some(context);
     }
     let context = globals.context.as_mut().unwrap();
+    let loaded_modules = &mut globals.loaded_modules;
 
-    exec_js_file(context, file_path)?;
+    if !loaded_modules.contains(file_path) {
+        exec_js_file(context, file_path)?;
+        loaded_modules.insert(file_path.clone());
+    }
 
     return eval_js_code(context, code_to_eval);
 }
@@ -96,9 +100,13 @@ pub fn php_exec_eval_js(file_path: String, code_to_eval: String) -> PhpResult<St
 #[derive(Default)]
 struct ExtensionState {
     context: Option<Context>,
+    loaded_modules: HashSet<String>,
 }
 
 impl ModuleGlobal for ExtensionState {
+    fn ginit(&mut self) {
+        self.loaded_modules = HashSet::new();
+    }
     fn gshutdown(&mut self) {
         self.context.take();
     }
